@@ -1,0 +1,73 @@
+import './style.css';
+import { CampusScene } from './scenes/CampusScene.js';
+import { places } from './data/places.js';
+
+const app=document.querySelector('#app');
+app.innerHTML=`
+  <main class="game-shell">
+    <div id="world" class="world"></div>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="DAVV Explorer home"><span class="brand-mark">D</span><span>DAVV <b>EXPLORER</b><small>TAKSHASHILA · INDORE</small></span></a>
+      <div class="top-actions"><span class="live-dot"></span><span class="build-tag">CAMPUS SIMULATOR <b>2.0</b></span><button id="mapButton" class="icon-button" title="Open campus map (M)">⌖ <span>MAP</span></button></div>
+    </header>
+    <section class="stats" aria-live="polite">
+      <div><small>SPEED</small><strong><span id="speed">0</span><em>KM/H</em></strong></div>
+      <div><small>DISTANCE</small><strong><span id="distance">0.00</span><em>KM</em></strong></div>
+      <div class="stamina-stat"><small>STAMINA</small><div class="meter"><i id="staminaBar"></i></div></div>
+    </section>
+    <section class="intro" id="intro">
+      <div class="eyebrow"><span></span> OPEN-WORLD CAMPUS RIDE</div>
+      <h1>YOUR CAMPUS.<br><i>YOUR</i> ADVENTURE.</h1>
+      <p>Grab your cycle and explore a 3D-inspired Takshashila campus. Discover landmarks, set GPS waypoints and ride at your own pace.</p>
+      <button id="startButton" class="primary-button">START RIDING <span>↗</span></button>
+      <div class="disclaimer">DEMO WORLD · CAMPUS LAYOUT IS ILLUSTRATIVE</div>
+    </section>
+    <aside class="place-card" id="placeCard"><small>NEARBY LANDMARK</small><strong id="placeName">Main Gate</strong><p id="placeDescription">Start your ride and explore the campus.</p></aside>
+    <footer class="controls-hint"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> RIDE</span><span><kbd>SHIFT</kbd> SPRINT</span><span><kbd>SPACE</kbd> BRAKE</span><span><kbd>M</kbd> MAP</span><span><kbd>C</kbd> CAMERA</span><span><kbd>B</kbd> BELL</span><span><kbd>R</kbd> RESPAWN</span></footer>
+    <section class="map-overlay" id="mapOverlay" aria-label="Campus map">
+      <div class="map-panel"><div class="map-head"><div><small>DAVV · INDORE</small><h2>Campus map</h2></div><button id="closeMap" class="close-button" aria-label="Close map">×</button></div>
+        <p class="map-note">Illustrative demo layout. Select a landmark to set a GPS waypoint.</p>
+        <div class="map-canvas" id="mapCanvas"><div class="map-road road-h"></div><div class="map-road road-v"></div><div class="map-road road-h h2"></div><div class="map-road road-v v2"></div><div class="map-you" id="mapYou">YOU</div><div class="map-pins" id="mapPins"></div></div>
+        <div class="place-list" id="placeList"></div>
+        <div class="map-legend"><span><i class="you-dot"></i> YOU</span><span><i class="pin-dot"></i> LANDMARK</span></div>
+      </div>
+    </section>
+    <div class="toast" id="toast"></div>
+  </main>`;
+
+const world=document.querySelector('#world');
+const game=new CampusScene(world);
+const $=id=>document.getElementById(id);
+let started=false,toastTimer;
+function toast(msg){$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),1900);}
+function openMap(){ $('mapOverlay').classList.add('open'); }
+function closeMap(){ $('mapOverlay').classList.remove('open'); }
+function setWaypoint(p){game.setWaypoint(p);$('placeName').textContent=p.name;$('placeDescription').textContent=p.description;closeMap();toast(`GPS waypoint set: ${p.name}`);}
+places.forEach(p=>{
+  const pin=document.createElement('button');pin.className='map-pin';pin.style.left=`${(p.x+95)/190*100}%`;pin.style.top=`${(p.z+82)/164*100}%`;pin.title=p.name;pin.setAttribute('aria-label',`Set waypoint: ${p.name}`);pin.addEventListener('click',()=>setWaypoint(p));$('mapPins').append(pin);
+  const item=document.createElement('button');item.className='place-row';item.innerHTML=`<span class="place-symbol">⌖</span><span><b>${p.name}</b><small>${p.type}</small></span><span class="place-arrow">↗</span>`;item.addEventListener('click',()=>setWaypoint(p));$('placeList').append(item);
+});
+$('startButton').addEventListener('click',()=>{started=true;$('intro').classList.add('hidden');world.focus?.();toast('Ride started · Explore the campus!');});
+$('mapButton').addEventListener('click',openMap);$('closeMap').addEventListener('click',closeMap);
+$('mapOverlay').addEventListener('click',e=>{if(e.target===$('mapOverlay'))closeMap();});
+window.addEventListener('keydown',e=>{
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
+  if(e.code==='KeyM'||e.code==='Escape'){if($('mapOverlay').classList.contains('open'))closeMap();else openMap();return;}
+  if(e.code==='KeyR'){game.respawn();toast('Back at the main gate.');return;}
+  if(e.code==='KeyC'){game.toggleCamera();toast('Camera view changed.');return;}
+  if(e.code==='KeyB'){toast('🔔 Bicycle bell!');return;}
+  game.setKey(e.code,true);
+});
+window.addEventListener('keyup',e=>game.setKey(e.code,false));
+window.addEventListener('blur',()=>game.keys.clear());
+// Pointer drag to look around; wheel zooms the chase camera.
+let dragging=false,lastX=0,lastY=0;
+world.addEventListener('pointerdown',e=>{if(e.button===0){dragging=true;lastX=e.clientX;lastY=e.clientY;world.setPointerCapture(e.pointerId);}});
+world.addEventListener('pointermove',e=>{if(!dragging||$('mapOverlay').classList.contains('open'))return;const dx=e.clientX-lastX;lastX=e.clientX;lastY=e.clientY;game.heading-=dx*.003;game.rider.rotation.y=game.heading;});
+world.addEventListener('pointerup',()=>dragging=false);world.addEventListener('pointercancel',()=>dragging=false);
+world.addEventListener('wheel',e=>{game.camera.position.multiplyScalar(e.deltaY>0?1.06:.94);},{passive:true});
+game.onStats=({speed,stamina,distance,position})=>{
+  $('speed').textContent=speed;$('distance').textContent=(distance/1000).toFixed(2);$('staminaBar').style.width=`${stamina}%`;
+  $('mapYou').style.left=`${(position.x+95)/190*100}%`;$('mapYou').style.top=`${(position.z+82)/164*100}%`;
+  if(started){let nearest=places.reduce((best,p)=>{const d=Math.hypot(position.x-p.x,position.z-p.z);return d<best.d?{p,d}:best;},{p:places[0],d:Infinity});if(nearest.d<12){$('placeName').textContent=nearest.p.name;$('placeDescription').textContent=nearest.p.description;}}
+};
